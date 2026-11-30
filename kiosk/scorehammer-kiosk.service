@@ -1,0 +1,31 @@
+# The scoreboard full screen on the HDMI output, as a login session on tty1.
+# Installed by kiosk/install.sh.
+[Unit]
+Description=Scorehammer HDMI scoreboard
+After=systemd-user-sessions.service scorehammer.service
+Wants=scorehammer.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=@USER@
+WorkingDirectory=@HOME@
+Environment=SCOREHAMMER_PORT=@PORT@
+Environment=XDG_SESSION_TYPE=wayland
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+# the session only gets the screen while its console is in front
+ExecStartPre=+/usr/bin/chvt 1
+ExecStart=@DIR@/kiosk/kiosk.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

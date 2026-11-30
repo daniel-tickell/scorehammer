@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scorehammer</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1b1f24; --muted: #5f6873; --line: #dde1e6;
+    --accent: #b8860b; --accent-text: #fff; --bad: #c0392b; --ok: #2e8b57; --field: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d0f12; --card: #161a1f; --text: #e8eaed; --muted: #8b939e; --line: #2a3038;
+            --accent: #e0b44c; --accent-text: #1a1405; --bad: #e66a5a; --ok: #6cc28a; --field: #0f1216; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 1.6rem; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h2 { margin: 0 0 10px; font-size: 1.05rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; }
+  .hint { color: var(--muted); font-size: .85rem; margin: 4px 0 0; }
+  input[type=text], input[type=password], input[type=url] {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field);
+    color: var(--text); font: inherit; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row input { flex: 1 1 200px; }
+  button, .btn { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--field);
+                 color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+  button.primary, .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg label { margin: 0; padding: 10px; text-align: center; cursor: pointer; font-weight: 600; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg input:checked + span { color: var(--accent); }
+  .seg label:has(input:checked) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .status { font-size: .9rem; min-height: 1.2em; margin-top: 8px; }
+  .status.bad { color: var(--bad); } .status.ok { color: var(--ok); }
+  .now { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; text-align: center; margin-top: 8px; }
+  .now .vp { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .now .n { font-weight: 700; overflow-wrap: anywhere; }
+  .now .f { color: var(--muted); font-size: .8rem; }
+  .games { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+  .games li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px;
+              border: 1px solid var(--line); border-radius: 8px; }
+  .games small { color: var(--muted); display: block; }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 600; margin-top: 4px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Scorehammer <a class="btn primary" href="/scoreboard" target="_blank">Open scoreboard</a></h1>
+
+  <section class="card">
+    <h2>On screen now</h2>
+    <div id="now" class="hint">Loading…</div>
+  </section>
+
+  <section class="card">
+    <h2>Which game</h2>
+    <div class="seg" role="radiogroup">
+      <label><input type="radio" name="follow" value="player"><span>A player's latest game</span></label>
+      <label><input type="radio" name="follow" value="game"><span>One game</span></label>
+    </div>
+
+    <div id="byPlayer">
+      <label for="player">BattleBase username</label>
+      <div class="row"><input id="player" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="their BattleBase name">
+        <button class="primary" id="savePlayer">Follow</button></div>
+      <p class="hint">The scoreboard switches to this player's newest game by itself, within about 30 seconds of it being created.</p>
+    </div>
+
+    <div id="byGame">
+      <label for="battleUrl">BattleBase game link</label>
+      <div class="row"><input id="battleUrl" type="url" autocomplete="off" placeholder="https://www.battlebase.app/battle/…">
+        <button class="primary" id="saveGame">Show</button></div>
+      <p class="hint">Or pick one of a player's recent games:</p>
+      <div class="row"><input id="lookup" type="text" autocapitalize="off" spellcheck="false" placeholder="BattleBase username">
+        <button id="findGames">Find games</button></div>
+      <ul class="games" id="games"></ul>
+    </div>
+    <div class="status" id="gameStatus"></div>
+
+    <label for="bbToken">BattleBase token <span class="hint" id="bbTokenSet"></span></label>
+    <div class="row"><input id="bbToken" type="password" autocomplete="off" placeholder="only needed for private games">
+      <button id="saveBbToken">Save</button><button id="clearBbToken">Clear</button></div>
+    <p class="hint">Public games need no token. For a private game, sign in at battlebase.app, open the browser's developer tools → Network, and copy the Authorization header of a <code>graphql</code> request.</p>
+  </section>
+
+  <section class="card">
+    <h2>Stratagems</h2>
+    <div id="stratSummary" class="hint">Loading…</div>
+
+    <div class="row" style="margin-top:12px"><button class="primary" id="wahaDownload">Download from Wahapedia</button></div>
+    <p class="hint">Gets the current core and detachment stratagems from <a href="https://wahapedia.ru/" target="_blank" rel="noopener">Wahapedia</a>'s data export. Do it again after a balance update.</p>
+
+    <label for="stratFile">Or load a stratagem file</label>
+    <div class="row"><input id="stratFile" type="file" accept=".json,application/json">
+      <a class="btn" id="stratSave" href="/api/stratagems/file" download hidden>Save a copy</a></div>
+    <p class="hint">"Save a copy" gives you a file to load onto another scoreboard.</p>
+    <div class="status" id="stratStatus"></div>
+  </section>
+
+  <section class="card" id="wifiCard" hidden>
+    <h2>Wi-Fi</h2>
+    <div id="wifiState" class="hint"></div>
+    <ul class="games" id="networks"></ul>
+    <div class="row" style="margin-top:8px"><button id="rescan">Look for networks</button></div>
+    <label for="ssid">Network</label>
+    <input id="ssid" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="pick one above, or type its name">
+    <label for="wifiPass">Password</label>
+    <div class="row"><input id="wifiPass" type="password" autocomplete="off" placeholder="empty for an open network">
+      <button class="primary" id="join">Join</button></div>
+    <div class="status" id="wifiStatus"></div>
+  </section>
+
+  <section class="card">
+    <h2>Screen</h2>
+    <label class="check"><input type="checkbox" id="showWhen"> Show when each stratagem can be used</label>
+    <p class="hint" id="where"></p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+}
+const save = changes => api("/api/settings", {method: "PUT", body: JSON.stringify(changes)});
+
+function status(id, text, kind = "") { const el = $(id); el.textContent = text; el.className = "status " + kind; }
+
+function showSettings(s) {
+  document.querySelector(`input[name=follow][value=${s.follow}]`).checked = true;
+  $("byPlayer").hidden = s.follow !== "player";
+  $("byGame").hidden = s.follow !== "game";
+  if (document.activeElement !== $("player")) $("player").value = s.player;
+  if (document.activeElement !== $("battleUrl")) $("battleUrl").value = s.battle_url;
+  if (!$("lookup").value) $("lookup").value = s.player;
+  $("bbTokenSet").textContent = s.battlebase_token_set ? "(set)" : "";
+  $("clearBbToken").hidden = !s.battlebase_token_set;
+  $("showWhen").checked = s.show_when;
+}
+
+async function refreshNow() {
+  try {
+    const g = await api("/api/scoreboard");
+    const [a, b] = g.players;
+    const side = p => p ? `<div><div class="n">${esc(p.name)}</div><div class="f">${esc(p.faction)}</div>
+      <div class="f">${p.cp} CP</div></div>` : "<div></div>";
+    $("now").className = "";
+    $("now").innerHTML = `<div class="hint">${g.round ? "Round " + g.round + " · " : ""}${esc(g.phaseName)}${
+      g.mission.primary ? " · " + esc(g.mission.primary) : ""}</div>
+      <div class="now">${side(a)}<div class="vp">${a ? a.vp : "–"} : ${b ? b.vp : "–"}</div>${side(b)}</div>`;
+  } catch (e) {
+    $("now").className = "hint";
+    $("now").textContent = e.message;
+  }
+}
+
+async function refreshStrats() {
+  const s = await api("/api/stratagems");
+  $("stratSummary").textContent = s.loaded
+    ? `${s.stratagems} stratagems: ${s.core} core, and ${s.detachments} detachments in ${s.factions} factions. From ${s.source}, ${new Date(s.updated).toLocaleDateString()}.`
+    : "None loaded yet. The scoreboard shows scores without them.";
+  $("stratSave").hidden = !s.loaded;
+}
+
+for (const r of document.querySelectorAll("input[name=follow]"))
+  r.addEventListener("change", async () => { showSettings(await save({follow: r.value})); refreshNow(); });
+
+$("savePlayer").onclick = async () => {
+  try { showSettings(await save({follow: "player", player: $("player").value})); status("gameStatus", "Following " + $("player").value, "ok"); }
+  catch (e) { status("gameStatus", e.message, "bad"); }
+  refreshNow();
+};
+$("player").onkeydown = e => e.key === "Enter" && $("savePlayer").click();
+
+async function showGame(url) {
+  try { showSettings(await save({follow: "game", battle_url: url})); status("gameStatus", "Showing that game", "ok"); }
+  catch (e) { status("gameStatus", e.message, "bad"); }
+  refreshNow();
+}
+$("saveGame").onclick = () => showGame($("battleUrl").value);
+$("battleUrl").onkeydown = e => e.key === "Enter" && $("saveGame").click();
+
+$("findGames").onclick = async () => {
+  $("games").innerHTML = "";
+  status("gameStatus", "Looking…");
+  try {
+    const games = await api("/api/games?player=" + encodeURIComponent($("lookup").value.trim()));
+    status("gameStatus", games.length ? "" : "No games found");
+    $("games").innerHTML = games.map(g => `<li><div>${esc(g.players.join(" vs "))}
+      <small>${new Date(g.createdAt).toLocaleString()}${g.finished ? " · finished" : " · in progress"}</small></div>
+      <button data-id="${esc(g.id)}">Show</button></li>`).join("");
+    for (const b of $("games").querySelectorAll("button"))
+      b.onclick = () => showGame("https://www.battlebase.app/battle/" + b.dataset.id);
+  } catch (e) { status("gameStatus", e.message, "bad"); }
+};
+$("lookup").onkeydown = e => e.key === "Enter" && $("findGames").click();
+
+$("saveBbToken").onclick = async () => {
+  if (!$("bbToken").value.trim()) return;
+  showSettings(await save({battlebase_token: $("bbToken").value})); $("bbToken").value = ""; refreshNow();
+};
+$("clearBbToken").onclick = async () => { showSettings(await save({battlebase_token: ""})); refreshNow(); };
+
+$("wahaDownload").onclick = async () => {
+  const btn = $("wahaDownload");
+  btn.disabled = true;
+  status("stratStatus", "Downloading…");
+  try {
+    const s = await api("/api/stratagems/wahapedia", {method: "POST"});
+    status("stratStatus", `Loaded ${s.stratagems} stratagems`, "ok");
+  } catch (e) { status("stratStatus", e.message, "bad"); }
+  btn.disabled = false;
+  refreshStrats(); refreshNow();
+};
+
+$("stratFile").onchange = async () => {
+  const f = $("stratFile").files[0];
+  if (!f) return;
+  try {
+    const s = await api("/api/stratagems/file", {method: "POST", body: await f.text()});
+    status("stratStatus", `Loaded ${s.stratagems} stratagems`, "ok");
+  } catch (e) { status("stratStatus", e.message, "bad"); }
+  $("stratFile").value = "";
+  refreshStrats(); refreshNow();
+};
+
+$("showWhen").onchange = async () => showSettings(await save({show_when: $("showWhen").checked}));
+
+api("/api/info").then(i => {
+  $("where").textContent = `This page: ${i.addresses.map(a => `http://${a}${i.port === 80 ? "" : ":" + i.port}`).join(" or ")}`;
+}).catch(() => {});
+api("/api/settings").then(showSettings);
+refreshStrats();
+refreshNow();
+setInterval(refreshNow, 10000);
+
+// ── Wi-Fi (only on a Scorehammer Pi) ─────────────────────────────────────────
+function showWifi(w) {
+  $("wifiCard").hidden = !w.available;
+  if (!w.available) return;
+  // on the hotspot, setting up Wi-Fi is what the visit is for: put it first
+  const first = document.querySelector("main > section");
+  if (w.hotspot && first !== $("wifiCard")) first.before($("wifiCard"));
+  let state;
+  if (w.joining) state = `Joining ${esc(w.joining)}…`;
+  else if (w.hotspot) state = `No Wi-Fi network yet: this is the <b>${esc(w.hotspotName)}</b> hotspot. Pick your network below.`;
+  else if (w.ssid) state = `Connected to <b>${esc(w.ssid)}</b>.`;
+  else if (w.ethernet) state = "Connected by network cable.";
+  else state = "Not connected.";
+  if (w.error) state += `<br><span style="color:var(--bad)">${esc(w.error)}</span>`;
+  $("wifiState").innerHTML = state;
+  $("networks").innerHTML = (w.networks || []).map(n => `<li><div>${esc(n.ssid)}
+    <small>${n.signal}% signal${n.secure ? " · password" : " · open"}</small></div>
+    <button data-ssid="${esc(n.ssid)}" data-secure="${n.secure}">Choose</button></li>`).join("");
+  for (const b of $("networks").querySelectorAll("button"))
+    b.onclick = () => { $("ssid").value = b.dataset.ssid; $("wifiPass").value = "";
+                        (b.dataset.secure === "true" ? $("wifiPass") : $("join")).focus(); };
+}
+async function refreshWifi() { try { showWifi(await api("/api/wifi")); } catch (e) {} }
+
+$("rescan").onclick = async () => {
+  status("wifiStatus", "Looking…");
+  try { showWifi(await api("/api/wifi/scan", {method: "POST"})); status("wifiStatus", ""); }
+  catch (e) { status("wifiStatus", e.message, "bad"); }
+};
+$("join").onclick = async () => {
+  const ssid = $("ssid").value.trim();
+  if (!ssid) return status("wifiStatus", "Pick or type a network first", "bad");
+  try {
+    await api("/api/wifi/join", {method: "POST", body: JSON.stringify({ssid, password: $("wifiPass").value})});
+    $("wifiPass").value = "";
+    status("wifiStatus", `Joining ${ssid}. If your phone is on the scorehammer hotspot it will be cut off: ` +
+      `connect it to ${ssid} and open http://${location.hostname.match(/^10\.42\./) ? "scorehammer.local" : location.host}. ` +
+      `If Scorehammer can't join, the scorehammer hotspot comes back within a minute with the reason here.`, "ok");
+  } catch (e) { status("wifiStatus", e.message, "bad"); }
+};
+refreshWifi();
+setInterval(refreshWifi, 10000);
+</script>
+</body>
+</html>
