@@ -120,6 +120,15 @@
   <section class="card">
     <h2>Screen</h2>
     <label class="check"><input type="checkbox" id="showWhen"> Show when each stratagem can be used</label>
+    <label for="idleFile">Picture when there's no game</label>
+    <p class="hint" style="margin-top:0">An animated GIF (or a PNG, JPEG or WebP picture, up to 25 MB) shown full screen while no game is set.</p>
+    <img id="idlePreview" alt="" hidden style="display:block;max-width:100%;max-height:220px;margin:8px 0;border-radius:8px;background:#000;object-fit:contain;width:100%;aspect-ratio:16/9">
+    <div class="row"><input id="idleFile" type="file" accept="image/gif,image/png,image/jpeg,image/webp">
+      <button id="idleRemove" hidden>Remove</button></div>
+    <label class="check" for="idleBg">Background <input type="color" id="idleBg" value="#000000"
+      style="width:3em;height:2em;padding:0;border:1px solid var(--line);border-radius:6px;background:none"></label>
+    <p class="hint" style="margin-top:2px">Fills the screen around the picture where it isn't the screen's shape.</p>
+    <div class="status" id="idleStatus"></div>
     <p class="hint" id="where"></p>
   </section>
 </main>
@@ -148,6 +157,8 @@ function showSettings(s) {
   $("bbTokenSet").textContent = s.battlebase_token_set ? "(set)" : "";
   $("clearBbToken").hidden = !s.battlebase_token_set;
   $("showWhen").checked = s.show_when;
+  if (document.activeElement !== $("idleBg")) $("idleBg").value = s.idle_background;
+  $("idlePreview").style.background = s.idle_background;
 }
 
 async function refreshNow() {
@@ -236,9 +247,31 @@ $("stratFile").onchange = async () => {
   refreshStrats(); refreshNow();
 };
 
+function showIdle(url) {
+  $("idlePreview").hidden = !url;
+  if (url) $("idlePreview").src = url;
+  $("idleRemove").hidden = !url;
+}
+$("idleFile").onchange = async () => {
+  const f = $("idleFile").files[0];
+  if (!f) return;
+  status("idleStatus", "Uploading…");
+  try {
+    const r = await api("/api/idle-image", {method: "PUT", body: f, headers: {"Content-Type": f.type || "application/octet-stream"}});
+    showIdle(r.idleImage);
+    status("idleStatus", "Saved. The screen shows it within 15 seconds when there's no game.", "ok");
+  } catch (e) { status("idleStatus", e.message, "bad"); }
+  $("idleFile").value = "";
+};
+$("idleRemove").onclick = async () => { showIdle((await api("/api/idle-image", {method: "DELETE"})).idleImage); status("idleStatus", ""); };
+
+$("idleBg").oninput = () => { $("idlePreview").style.background = $("idleBg").value; };
+$("idleBg").onchange = async () => showSettings(await save({idle_background: $("idleBg").value}));
+
 $("showWhen").onchange = async () => showSettings(await save({show_when: $("showWhen").checked}));
 
 api("/api/info").then(i => {
+  showIdle(i.idleImage);
   $("where").textContent = `This page: ${i.addresses.map(a => `http://${a}${i.port === 80 ? "" : ":" + i.port}`).join(" or ")}`;
 }).catch(() => {});
 api("/api/settings").then(showSettings);

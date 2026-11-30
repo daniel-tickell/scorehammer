@@ -68,3 +68,31 @@ def test_wahapedia_download(c, monkeypatch):
 def test_pages_and_info(c):
     assert "Scorehammer" in c.get("/").text and "scoreboard" in c.get("/scoreboard").text.lower()
     assert c.get("/api/info").json()["port"] == 8080
+
+
+GIF = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x00\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+
+
+def test_idle_picture(c, tmp_path):
+    assert c.get("/api/info").json()["idleImage"] is None
+    assert c.get("/idle-image").status_code == 404
+    assert c.put("/api/idle-image", content=b"<html>not a picture</html>").status_code == 422
+    url = c.put("/api/idle-image", content=GIF, headers={"Content-Type": "image/gif"}).json()["idleImage"]
+    assert url.startswith("/idle-image?v=") and c.get("/api/info").json()["idleImage"] == url
+    r = c.get(url)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/gif" and r.content == GIF
+    assert c.delete("/api/idle-image").json() == {"idleImage": None}
+    assert c.get("/idle-image").status_code == 404
+
+
+def test_idle_picture_size_limit(c, monkeypatch):
+    import scorehammer.app as app_module
+    monkeypatch.setattr(app_module, "IDLE_MAX_BYTES", 100)
+    assert c.put("/api/idle-image", content=GIF + b"\0" * 200).status_code == 413
+
+
+def test_idle_background(c):
+    assert c.get("/api/info").json()["idleBackground"] == "#000000"
+    assert c.put("/api/settings", json={"idle_background": "#1a2B3c"}).json()["idle_background"] == "#1a2B3c"
+    assert c.get("/api/info").json()["idleBackground"] == "#1a2B3c"
+    assert c.put("/api/settings", json={"idle_background": "red; }"}).status_code == 422

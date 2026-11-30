@@ -81,7 +81,11 @@ On the settings page:
     has a "Save a copy" button.
 
   Without stratagems, the scoreboard still shows the round, phase, CP and VP.
-- **Screen:** whether to show when each stratagem can be used, under its name.
+- **Screen:**
+  - whether to show when each stratagem can be used, under its name
+  - a picture to show while no game is set: an animated GIF, or a PNG, JPEG or WebP
+    picture, up to 25 MB. It fills the screen, with the settings page's address small
+    in a corner, on a background colour you pick (black to start with).
 
 The scoreboard is also a web page: **http://scorehammer.local/scoreboard** works in any
 browser, for example on a laptop or a TV's browser. To show a game without changing the

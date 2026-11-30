@@ -67,6 +67,11 @@
   .msg[hidden] { display: none; }
   .msg b { display: block; color: var(--text); font-size: 1.6em; margin-bottom: .6em; }
   .msg .url { display: block; margin-top: 1em; color: var(--accent); font-size: 1.3em; font-weight: 700; }
+  #idle { position: fixed; inset: 0; background: #000; display: grid; place-items: center; z-index: 5; }
+  #idle[hidden] { display: none; }
+  #idle img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #idle .where { position: fixed; right: 1.2vw; bottom: 1vh; color: rgba(255,255,255,.55); font-size: .8em;
+                 background: rgba(0,0,0,.45); padding: .2em .6em; border-radius: .4em; }
   .stale { position: fixed; right: 1vw; bottom: .8vh; color: var(--p2); font-size: .75em; }
   @media (max-width: 760px) {
     html, body { overflow: auto; height: auto; }
@@ -86,6 +91,7 @@
 <div class="phases" id="phases"></div>
 <main id="players"></main>
 <div class="msg" id="msg">Loading…</div>
+<div id="idle" hidden><img id="idleImg" alt=""><div class="where" id="idleWhere"></div></div>
 <div class="stale" id="stale" hidden></div>
 
 <script>
@@ -93,7 +99,7 @@ const PHASES = [["command", "Command"], ["movement", "Movement"], ["shooting", "
                 ["charge", "Charge"], ["fight", "Fight"], ["end", "End of turn"]];
 const battle = new URLSearchParams(location.search).get("battle") || "";
 const POLL_MS = 5000;
-let lastOk = 0, showWhen = true, settingsUrl = "", hotspot = null;
+let lastOk = 0, showWhen = true, settingsUrl = "", hotspot = null, idleImage = null, idleBackground = "#000000";
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
@@ -163,6 +169,18 @@ function render(g) {
   requestAnimationFrame(fit);
 }
 
+// no game set: the uploaded picture if there is one, else a message saying how to set one
+function idle(show) {
+  const box = document.getElementById("idle");
+  if (!show || !idleImage) { box.hidden = true; return false; }
+  const img = document.getElementById("idleImg");
+  if (img.getAttribute("src") !== idleImage) img.src = idleImage;     // same src: the GIF keeps playing
+  document.getElementById("idleWhere").textContent = settingsUrl;
+  box.style.background = idleBackground;
+  box.hidden = false;
+  return true;
+}
+
 function message(title, detail) {
   const m = document.getElementById("msg");
   m.innerHTML = `<div><b>${esc(title)}</b>${esc(detail)}` +
@@ -174,15 +192,20 @@ function message(title, detail) {
 async function poll() {
   if (hotspot) {                     // no network, so no game: say how to set the Wi-Fi up
     lastOk = 0;
+    idle(false);
     message("Scorehammer needs a Wi-Fi network", "");
     return setTimeout(poll, POLL_MS);
   }
   try {
     const r = await fetch("/api/scoreboard" + (battle ? "?battle=" + encodeURIComponent(battle) : ""), {cache: "no-store"});
     const body = await r.json();
-    if (r.status === 404) { lastOk = 0; poll.last = null; message("No game to show", body.detail); }
+    if (r.status === 404) {
+      lastOk = 0; poll.last = null;
+      if (!idle(true)) message("No game to show", body.detail);
+    }
     else if (!r.ok) throw new Error(body.detail || r.statusText);
     else {
+      idle(false);
       render(poll.last = body);
       lastOk = Date.now();
       document.getElementById("msg").hidden = true;
@@ -197,6 +220,9 @@ async function poll() {
 
 function loadInfo() { return fetch("/api/info").then(r => r.json()).then(i => {
   hotspot = i.hotspot;
+  idleImage = i.idleImage;
+  idleBackground = i.idleBackground || "#000000";
+  if (!document.getElementById("idle").hidden) document.getElementById("idle").style.background = idleBackground;
   const host = i.addresses.find(a => /^\d/.test(a)) || i.addresses[0];
   if (host) settingsUrl = `http://${host}${i.port === 80 ? "" : ":" + i.port}`;
 }).catch(() => {}); }

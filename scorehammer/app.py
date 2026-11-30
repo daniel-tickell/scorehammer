@@ -79,9 +79,69 @@ async def scoreboard_page():
     return FileResponse(HERE / "static" / "scoreboard.html", headers=NO_STORE)
 
 
+# ── the picture shown when there's no game ────────────────────────────────────
+
+IDLE_TYPES = {b"GIF87a": "image/gif", b"GIF89a": "image/gif", b"\x89PNG": "image/png",
+              b"\xff\xd8\xff": "image/jpeg", b"RIFF": "image/webp"}
+IDLE_MAX_BYTES = 25 * 1024 * 1024
+
+
+def idle_path() -> Path:
+    return DATA / "idle-image"
+
+
+def idle_type(head: bytes) -> str | None:
+    """The image type from the file's first bytes (not from what the browser claims)."""
+    for magic, kind in IDLE_TYPES.items():
+        if head.startswith(magic) and (kind != "image/webp" or head[8:12] == b"WEBP"):
+            return kind
+    return None
+
+
+def idle_image_url() -> str | None:
+    p = idle_path()
+    return f"/idle-image?v={int(p.stat().st_mtime)}" if p.exists() else None
+
+
+@app.get("/idle-image")
+async def idle_image():
+    p = idle_path()
+    if not p.exists():
+        raise HTTPException(404, "No picture set")
+    with open(p, "rb") as f:
+        kind = idle_type(f.read(16)) or "application/octet-stream"
+    return FileResponse(p, media_type=kind, headers={"Cache-Control": "max-age=31536000"})   # ?v= changes with it
+
+
+@app.put("/api/idle-image")
+async def set_idle_image(request: Request):
+    """The picture (an animated GIF, or PNG / JPEG / WebP) shown when no game is set.
+    The body is the file itself."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > IDLE_MAX_BYTES:
+            raise HTTPException(413, f"The picture is over {IDLE_MAX_BYTES // 1024 // 1024} MB")
+    if not idle_type(bytes(data[:16])):
+        raise HTTPException(422, "That isn't a GIF, PNG, JPEG or WebP picture")
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = idle_path().with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(idle_path())
+    return {"idleImage": idle_image_url(),
+           "idleBackground": settings["idle_background"]}
+
+
+@app.delete("/api/idle-image")
+async def remove_idle_image():
+    idle_path().unlink(missing_ok=True)
+    return {"idleImage": None}
+
+
 @app.get("/api/info")
 async def info():
-    out = {"addresses": addresses(), "port": PORT, "hotspot": None}
+    out = {"addresses": addresses(), "port": PORT, "hotspot": None, "idleImage": idle_image_url(),
+           "idleBackground": settings["idle_background"]}
     if net and net.hotspot_on:
         out["hotspot"] = {"name": wifi.AP_SSID, "address": wifi.AP_ADDRESS}
     return out
@@ -108,6 +168,7 @@ class SettingsBody(BaseModel):
     player: str | None = Field(None, max_length=100)
     battlebase_token: str | None = Field(None, max_length=4000)
     show_when: bool | None = None
+    idle_background: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
 
 
 @app.get("/api/settings")

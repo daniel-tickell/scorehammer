@@ -12,6 +12,7 @@ DEFAULTS = {
     "player": "",
     "battlebase_token": "",
     "show_when": True,           # show each stratagem's When text under its name
+    "idle_background": "#000000",   # around the no-game picture
 }
 SECRETS = ("battlebase_token",)
 
